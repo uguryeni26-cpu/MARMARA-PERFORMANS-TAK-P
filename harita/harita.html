@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vestel Operasyon Paneli</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+    
+    <style>
+        body { margin: 0; padding: 0; font-family: 'Roboto', sans-serif; overflow: hidden; }
+        
+        /* KPI PANELİ */
+        .kpi-panel {
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            right: 0; 
+            height: 70px;
+            background: white; 
+            z-index: 1001; 
+            display: flex; 
+            align-items: center; 
+            justify-content: space-around;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1); 
+            padding: 0 20px;
+        }
+        .kpi-card { 
+            text-align: center; 
+            border-right: 1px solid #eee; 
+            flex: 1; 
+        }
+        .kpi-card:last-child { 
+            border-right: none; 
+        }
+        .kpi-value { 
+            font-size: 24px; 
+            font-weight: bold; 
+            color: #333; 
+        }
+        .kpi-label { 
+            font-size: 12px; 
+            color: #666; 
+            text-transform: uppercase; 
+            letter-spacing: 1px; 
+        }
+        
+        /* YENİ RENKLER */
+        .risk-val { color: #e74c3c; } /* Kötü/Kırmızı (< 70) */
+        .warn-val { color: #f39c12; } /* Standart/Turuncu (70-80) */
+        .good-val { color: #2ecc71; } /* İyi/Yeşil (81-89) */
+        .success-val { color: #3498db; } /* Çok İyi/Mavi (90+) */
+    
+        #map { 
+            position: absolute; 
+            top: 70px; 
+            bottom: 0; 
+            width: 100%; 
+            z-index: 1; 
+        }
+        
+        /* AÇ/KAPA BUTONU */
+        .sidebar-toggle-btn {
+            position: absolute; 
+            top: 90px; 
+            left: 20px; 
+            z-index: 1002;
+            width: 40px; 
+            height: 40px; 
+            background-color: #c0392b;
+            color: white; 
+            border-radius: 8px; 
+            display: flex;
+            align-items: center; 
+            justify-content: center; 
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2); 
+            font-size: 20px;
+            transition: left 0.3s ease, background 0.3s;
+        }
+        .sidebar-toggle-btn:hover { 
+            background-color: #a93226; 
+        }
+        
+        /* SOL MENÜ */
+        .sidebar {
+            position: absolute; 
+            top: 90px; 
+            left: 20px; 
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.98); 
+            width: 260px;
+            padding: 15px; 
+            border-radius: 8px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            backdrop-filter: blur(5px); 
+            max-height: 80vh; 
+            overflow-y: auto;
+            transition: transform 0.3s ease, opacity 0.3s ease;
+            transform: translateX(0); 
+            opacity: 1;
+        }
+    
+        /* KAPALI DURUM STİLİ */
+        .sidebar.closed {
+            transform: translateX(-150%);
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        /* İÇERİK STİLLERİ */
+        .filter-header {
+            font-weight: bold; 
+            margin-bottom: 10px; 
+            font-size: 13px; 
+            color: #444;
+            border-bottom: 2px solid #c0392b; 
+            padding-bottom: 5px;
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+        }
+    
+        .collapsible-header { 
+            cursor: pointer; 
+            user-select: none; 
+            transition: color 0.2s; 
+        }
+        .collapsible-header:hover { 
+            color: #c0392b; 
+        }
+        .arrow-icon { 
+            transition: transform 0.3s ease; 
+            font-size: 10px; 
+        }
+        .search-container {
+            max-height: 0; 
+            overflow: hidden; 
+            opacity: 0;
+            transition: max-height 0.3s ease-out, opacity 0.3s ease-out, margin-bottom 0.3s ease; 
+            margin-bottom: 0;
+        }
+        .search-container.active { 
+            opacity: 1; 
+            max-height: 60px; /* Görünür hale geldiğinde yüksekliği ayarla */
+            margin-bottom: 15px; 
+        }
+    
+        .search-box { 
+            width: 90%; 
+            padding: 10px; 
+            border: 1px solid #ddd; 
+            border-radius: 4px; 
+            font-size: 14px; 
+            display: block; 
+        }
+        .filter-option { 
+            display: flex; 
+            align-items: center; 
+            margin-bottom: 8px; 
+            cursor: pointer; 
+            font-size: 13px; 
+        }
+        .filter-option input { 
+            margin-right: 10px; 
+            accent-color: #c0392b; 
+        }
+        select { 
+            width: 100%; 
+            padding: 8px; 
+            border: 1px solid #ccc; 
+            border-radius: 4px; 
+            margin-bottom: 10px; 
+        }
+    
+        .report-btn {
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+            width: 100%; 
+            padding: 10px 0; 
+            margin-top: 5px; 
+            margin-bottom: 15px;
+            background-color: #27ae60; 
+            color: white; 
+            text-decoration: none; 
+            border-radius: 5px;
+            font-weight: bold; 
+            font-size: 13px; 
+            box-sizing: border-box; 
+            transition: background 0.3s;
+        }
+        .report-btn:hover { 
+            background-color: #219150; 
+        }
+    
+        .popup-header { 
+            font-size: 16px; 
+            font-weight: bold; 
+            border-bottom: 2px solid #c0392b; 
+            padding-bottom: 5px; 
+            margin-bottom: 10px; 
+        }
+        .popup-row { 
+            margin-bottom: 5px; 
+            font-size: 13px; 
+        }
+        .google-btn { 
+            display: block; 
+            text-align: center; 
+            margin-top: 10px; 
+            padding: 8px; 
+            background-color: #4285F4; 
+            color: white; 
+            text-decoration: none; 
+            border-radius: 4px; 
+            font-weight: bold; 
+            font-size: 12px; 
+        }
+        .score-table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            font-size: 12px; 
+            margin-top: 5px; 
+        }
+        .score-table td { 
+            padding: 5px; 
+            border-bottom: 1px solid #eee; 
+        }
+        .puan-liste { 
+            max-height: 120px; 
+            overflow-y: auto; 
+            background: #fafafa; 
+            border: 1px solid #eee; 
+        }
+    </style>
+</head>
+<body>
+    
+    <div class="kpi-panel">
+        <div class="kpi-card">
+            <div class="kpi-value" id="kpi-total">0</div>
+            <div class="kpi-label">Toplam Servis</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-value risk-val" id="kpi-risk">0</div>
+            <div class="kpi-label">🔴 Kötü (&lt; 70)</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-value warn-val" id="kpi-warn">0</div>
+            <div class="kpi-label">🟠 Standart (70-80)</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-value good-val" id="kpi-good">0</div>
+            <div class="kpi-label">🟢 İyi (81-89)</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-value success-val" id="kpi-success">0</div>
+            <div class="kpi-label">🔵 Çok İyi (90+)</div>
+        </div>
+    </div>
+
+    <div class="sidebar-toggle-btn" onclick="toggleMainSidebar()" title="Menüyü Aç/Kapat">
+        ☰
+    </div>
+
+    <div class="sidebar" id="mainSidebar">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <div class="filter-header" style="border:none; margin:0;">⚙️ SERVİS PANELİ</div>
+            <div style="cursor:pointer; font-weight:bold; color:#999;" onclick="toggleMainSidebar()">✕</div>
+        </div>
+
+        <div class="filter-header">🔗 HIZLI ERİŞİM</div>
+        <a href="https://docs.google.com/spreadsheets/d/1g6xydmGpPQud0-QLb6ZjfdAH7tTduv1Z-GBWIiMQO_o/edit?pli=1&gid=0#gid=0" target="_blank" class="report-btn">
+            📄 Tüm Puan Detaylarını Aç
+        </a>
+
+        <div class="filter-header collapsible-header" onclick="toggleSearch()">
+            <span>🔍 SERVİS ARA</span>
+            <span id="search-arrow" class="arrow-icon">▼</span>
+        </div>
+        
+        <div id="search-container" class="search-container">
+            <input type="text" id="searchInput" class="search-box" placeholder="Servis adı veya şehir..." onkeyup="filtreyiUygula()">
+        </div>
+        
+        <div class="filter-header">📅 GÖSTERİM DÖNEMİ</div>
+        <select id="donemSelect" onchange="filtreyiUygula()">
+            <option value="son">Son Ay Puanı (Varsayılan)</option>
+            <option value="ortalama">Genel Ortalama Puanı</option>
+            </select>
+        
+        <div class="filter-header">📊 PUAN FİLTRELEME</div>
+        <label class="filter-option"><input type="radio" name="statusFilter" value="all" checked onchange="filtreyiUygula()"> Tümü</label>
+        <label class="filter-option"><input type="radio" name="statusFilter" value="kotu" onchange="filtreyiUygula()"> 🔴 Kötü (&lt; 70)</label>
+        <label class="filter-option"><input type="radio" name="statusFilter" value="standart" onchange="filtreyiUygula()"> 🟠 Standart (70-80)</label>
+        <label class="filter-option"><input type="radio" name="statusFilter" value="iyi" onchange="filtreyiUygula()"> 🟢 İyi (81-89)</label>
+        <label class="filter-option"><input type="radio" name="statusFilter" value="cok_iyi" onchange="filtreyiUygula()"> 🔵 Çok İyi (90+)</label>
+
+        <div class="filter-header">👤 SORUMLU KİŞİ</div>
+        <select id="sorumluSelect" onchange="filtreyiUygula()">
+            <option value="all">Herkesi Göster</option>
+        </select>
+        
+        <div style="font-size:10px; color:#999; margin-top:10px; text-align:center;">
+            Veri Kaynağı: Excel
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+
+    <script>
+        // --- GLOBAL DEĞİŞKENLER ---
+        var map = L.map('map', { center: [39.0, 35.5], zoom: 6, layers: [
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' })
+        ]});
+        L.control.layers({ "Sokak Görünümü": map.options.layers[0], "Uydu Görünümü": L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri' }) }).addTo(map);
+
+        var markerGroup = L.layerGroup().addTo(map);
+        var tumVerilerListesi = [];
+        var sorumluListesi = new Set();
+        var puanSutunlariSirali = []; // Tüm aylık puan başlıklarını saklar
+        
+        // GÜNCEL LİSTE: Ortalama/KPI hesaplamasına dahil edilmeyecek sütunlar
+        const HARICI_SUTUNLAR = ['2024 Ortalama', '2025 Ortalama', 'Vstar', 'Şikayet', 'Arıza Çözüm', 'Monraj Çözüm']; 
+
+
+        // --- İKON TANIMLARI ---
+        var iconOptions = { 
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png', 
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41] 
+        };
+        var blueIcon = new L.Icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png', ...iconOptions });
+        var greenIcon = new L.Icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png', ...iconOptions });
+        var redIcon = new L.Icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png', ...iconOptions });
+        var orangeIcon = new L.Icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-orange.png', ...iconOptions });
+        var greyIcon = new L.Icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-grey.png', ...iconOptions });
+
+        // --- FONKSİYONLAR ---
+        function toggleMainSidebar() {
+            document.getElementById("mainSidebar").classList.toggle("closed");
+        }
+        function toggleSearch() {
+            var content = document.getElementById("search-container");
+            var arrow = document.getElementById("search-arrow");
+            content.classList.toggle("active");
+            arrow.style.transform = content.classList.contains("active") ? "rotate(180deg)" : "rotate(0deg)";
+        }
+
+        const ayIsimleri = { "ocak": 1, "subat": 2, "şubat": 2, "mart": 3, "nisan": 4, "mayıs": 5, "mayis": 5, "haziran": 6, "temmuz": 7, "ağustos": 8, "agustos": 8, "eylül": 9, "eylul": 9, "ekim": 10, "kasım": 11, "kasim": 11, "aralık": 12, "aralik": 12 };
+
+        function tarihDegeriBul(headerMetni) {
+            let kucukMetin = headerMetni.toString().toLowerCase();
+            let yil = 0; let ay = 0;
+            let yilMatch = kucukMetin.match(/\d{4}/);
+            if (yilMatch) yil = parseInt(yilMatch[0]);
+            for (let ayAdi in ayIsimleri) { if (kucukMetin.includes(ayAdi)) { ay = ayIsimleri[ayAdi]; break; } }
+            if (yil > 0) return (yil * 100) + (ay > 0 ? ay : 0);
+            return 0; 
+        }
+
+        function puanDurumunuBelirle(puan) {
+            if (puan < 70 && puan > 0) return "kotu"; 
+            if (puan >= 70 && puan <= 80) return "standart"; 
+            if (puan >= 81 && puan <= 89) return "iyi"; 
+            if (puan >= 90) return "cok_iyi";
+            return "belirsiz";
+        }
+        
+        function puanRenkKodu(puan) {
+            if (puan < 70) return '#e74c3c';
+            if (puan <= 80) return '#f39c12';
+            if (puan <= 89) return '#2ecc71';
+            return '#3498db';
+        }
+
+        async function verileriGetir() {
+            try {
+                // Not: Excel dosyasının web sunucunuzla aynı dizinde olduğundan emin olun
+                const response = await fetch('./servisler.xlsx');
+                if (!response.ok) throw new Error("Excel dosyası bulunamadı veya erişilemiyor! (servisler.xlsx)");
+                const ab = await response.arrayBuffer();
+                const wb = XLSX.read(ab);
+                const ws = wb.Sheets[wb.SheetNames[0]]; 
+                const json = XLSX.utils.sheet_to_json(ws);
+                verileriIsle(json);
+            } catch (e) { alert("Hata: " + e.message + "\nLütfen 'servisler.xlsx' dosyasının bulunduğundan ve koordinat sütunlarının ('Enlem', 'Boylam') doğru olduğundan emin olun."); }
+        }
+
+        function verileriIsle(data) {
+            const anaBilgiler = ['LokasyonAdi', 'LokasyonKodu', 'Sou', 'Sehir', 'Enlem', 'Boylam']; 
+            
+            // 1. Puan Sütunlarını Belirle ve Sırala (HARICI_SUTUNLAR hariç)
+            if (data.length > 0) {
+                puanSutunlariSirali = Object.keys(data[0]).filter(key => 
+                    !anaBilgiler.includes(key) && !HARICI_SUTUNLAR.includes(key)
+                );
+                
+                // Sadece sayısal değer içeren ve filtrelenmiş sütunları sırala
+                puanSutunlariSirali = puanSutunlariSirali.filter(key => {
+                    let d = data[0][key]; 
+                    return d !== null && d !== undefined && d !== "" && !isNaN(parseFloat(d));
+                });
+                puanSutunlariSirali.sort((a, b) => {
+                    let dA = tarihDegeriBul(a); let dB = tarihDegeriBul(b);
+                    if (dA > 0 && dB > 0) return dB - dA;
+                    return b.localeCompare(a, undefined, { numeric: true });
+                });
+            }
+            
+            // 2. Ay Seçim Dropdown'ını Doldur
+            dropdownDonemDoldur(puanSutunlariSirali);
+
+            data.forEach(row => {
+                var lat = parseFloat(row['Enlem']); 
+                var lng = parseFloat(row['Boylam']);
+                var sorumlu = row['Sou'];
+                
+                if (isNaN(lat) || isNaN(lng) || !lat || !lng) return; 
+
+                if(sorumlu) sorumluListesi.add(sorumlu);
+
+                // Puan ve Ek Bilgileri Topla
+                let tumPuanlar = {};
+                let puanlarToplami = 0;
+                let puanSayisi = 0;
+                let ekBilgiler = {}; 
+
+                Object.keys(row).forEach(key => {
+                    if (puanSutunlariSirali.includes(key)) {
+                        // Aylık Puan Sütunları (Ortalamaya Dahil)
+                        let p = parseFloat(row[key]);
+                        if (!isNaN(p)) {
+                            tumPuanlar[key] = p;
+                            puanlarToplami += p;
+                            puanSayisi++;
+                        } else {
+                            tumPuanlar[key] = null;
+                        }
+                    } else if (HARICI_SUTUNLAR.includes(key)) {
+                        // Ek Metrik Sütunları (Ortalamaya Hariç)
+                        ekBilgiler[key] = row[key]; 
+                    }
+                });
+
+
+                let ortalamaPuan = puanSayisi > 0 ? (puanlarToplami / puanSayisi) : 0;
+                let sonPuan = puanSutunlariSirali.length > 0 && tumPuanlar[puanSutunlariSirali[0]] !== null ? tumPuanlar[puanSutunlariSirali[0]] : 0;
+
+                // Veri objesine tüm puanları ve ortalamayı ekle
+                var veriObjesi = {
+                    lat: lat, lng: lng,
+                    isim: row['LokasyonAdi'],
+                    sehir: row['Sehir'],
+                    sorumlu: sorumlu,
+                    tumPuanlar: tumPuanlar,
+                    ortalamaPuan: ortalamaPuan,
+                    sonPuan: sonPuan,
+                    ekBilgiler: ekBilgiler, 
+                    puanSutunlariSirali: puanSutunlariSirali, 
+                    // Popup içeriği (Dinamik olarak filtreyi Uygula fonksiyonunda güncellenir)
+                    popupHTML: `
+                        <div class="popup-header">${row['LokasyonAdi']}</div>
+                        <div class="popup-row"><b>Şehir:</b> ${row['Sehir']}</div>
+                        <div class="popup-row"><b>Sorumlu:</b> ${sorumlu || 'Belirtilmemiş'}</div>
+                       <a href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}" target="_blank" class="google-btn">🚗 Yol Tarifi Al</a>
+                        
+                        <div style="font-weight: bold; font-size: 13px; margin-top: 10px; border-bottom: 1px solid #ddd;">Aylık Puan Geçmişi</div>
+                        <div class="puan-liste">
+                            ${popupTablosuOlustur(row, puanSutunlariSirali)}
+                        </div>
+                        ${ekBilgiTablosuOlustur(ekBilgiler)} 
+                    `
+                };
+                tumVerilerListesi.push(veriObjesi);
+            });
+            dropdownSorumluDoldur();
+            filtreyiUygula();
+        }
+        
+        // Popup tablosunu oluşturan yardımcı fonksiyon (Aylık Puanlar)
+        function popupTablosuOlustur(row, sutunlar) {
+            let tablo = '<table class="score-table">';
+            sutunlar.forEach(key => {
+                let p = row[key]; let val = parseFloat(p); let c = "#333";
+                if (!isNaN(val)) c = puanRenkKodu(val);
+                tablo += `<tr><td>${key}</td><td class="score-val" style="color:${c}">${p}</td></tr>`;
+            });
+            tablo += '</table>';
+            return tablo;
+        }
+        
+        // Ek bilgi tablosu oluşturma (Harici Metrikler)
+        function ekBilgiTablosuOlustur(ekBilgiler) {
+            if (Object.keys(ekBilgiler).length === 0) return '';
+            
+            let tablo = `
+                <div style="font-weight: bold; font-size: 13px; margin-top: 10px; border-bottom: 1px solid #ddd;">Kritik Metrikler</div>
+                <table class="score-table">
+            `;
+            // HARICI_SUTUNLAR dizisindeki sırayla ekle
+            HARICI_SUTUNLAR.forEach(key => {
+                if (ekBilgiler[key] !== undefined && ekBilgiler[key] !== null && ekBilgiler[key] !== "") {
+                    tablo += `<tr><td>${key}</td><td class="score-val" style="font-weight: bold;">${ekBilgiler[key]}</td></tr>`;
+                }
+            });
+            tablo += '</table>';
+            return tablo;
+        }
+
+        function dropdownSorumluDoldur() {
+            const sel = document.getElementById('sorumluSelect');
+            Array.from(sorumluListesi).sort().forEach(isim => {
+                let opt = document.createElement("option");
+                opt.value = isim; opt.text = isim;
+                sel.appendChild(opt);
+            });
+        }
+        
+        function dropdownDonemDoldur(sutunlar) {
+            const sel = document.getElementById('donemSelect');
+            
+            // Tüm ayları ekle (ters sırada, en yeniden eskiye doğru)
+            sutunlar.forEach(baslik => {
+                let opt = document.createElement("option");
+                opt.value = baslik; opt.text = baslik + " Puanı";
+                sel.appendChild(opt);
+            });
+        }
+        
+        function filtreyiUygula() {
+            markerGroup.clearLayers();
+            const durumSecim = document.querySelector('input[name="statusFilter"]:checked').value;
+            const kisiSecim = document.getElementById('sorumluSelect').value;
+            const donemSecim = document.getElementById('donemSelect').value; 
+            const aramaMetni = document.getElementById('searchInput').value.toLowerCase().trim();
+            
+            let sayac = { kotu: 0, standart: 0, iyi: 0, cok_iyi: 0 }; 
+            
+            tumVerilerListesi.forEach(veri => {
+                let gecerliPuan = 0;
+                let puanBaslik = "";
+
+                // Seçime göre hangi puanın kullanılacağını belirle
+                if (donemSecim === 'ortalama') {
+                    gecerliPuan = veri.ortalamaPuan;
+                    puanBaslik = "Genel Ortalama";
+                } else if (donemSecim === 'son') {
+                    gecerliPuan = veri.sonPuan;
+                    puanBaslik = veri.puanSutunlariSirali.length > 0 ? veri.puanSutunlariSirali[0] : "Son Puan";
+                } else {
+                    // Belirli bir ay seçilmişse
+                    gecerliPuan = veri.tumPuanlar[donemSecim] || 0;
+                    puanBaslik = donemSecim;
+                }
+                
+                let durum = puanDurumunuBelirle(gecerliPuan);
+                let durumUygun = (durumSecim === 'all' || durum === durumSecim);
+                let kisiUygun = (kisiSecim === 'all' || veri.sorumlu === kisiSecim);
+                
+                let aramaUygun = true;
+                if (aramaMetni.length > 0) {
+                    let metin = (veri.isim + " " + veri.sehir).toLowerCase();
+                    if (!metin.includes(aramaMetni)) aramaUygun = false;
+                }
+
+                if (durumUygun && kisiUygun && aramaUygun) {
+                    let secilenIkon = greyIcon;
+                    if (durum === "kotu") secilenIkon = redIcon;
+                    else if (durum === "standart") secilenIkon = orangeIcon;
+                    else if (durum === "iyi") secilenIkon = greenIcon; 
+                    else if (durum === "cok_iyi") secilenIkon = blueIcon;
+
+                    let m = L.marker([veri.lat, veri.lng], { icon: secilenIkon });
+                    
+                    // Haritada gösterilen puanı ve durumunu popup'a ekleyelim
+                    let gecerliPuanRenk = puanRenkKodu(gecerliPuan);
+                    
+                    // Yeni puan satırını oluştur
+                    let gosterilenPuanHTML = `<div style="font-size: 14px; margin-bottom: 5px;"><b>${puanBaslik}:</b> <span style="font-weight: bold; color: ${gecerliPuanRenk}">${gecerliPuan.toFixed(2)}</span></div>`;
+                    
+                    // Mevcut popupHTML'e gosterilenPuanHTML'i ekleyerek güncelleyelim.
+                    // 'popup-row' div'inden hemen önce ekleniyor.
+                    let guncelPopupHTML = veri.popupHTML.replace('<div class="popup-row">', gosterilenPuanHTML + '<div class="popup-row">');
+
+                    m.bindPopup(guncelPopupHTML);
+                    markerGroup.addLayer(m);
+                    
+                    if (durum === 'kotu') sayac.kotu++;
+                    else if (durum === 'standart') sayac.standart++;
+                    else if (durum === 'iyi') sayac.iyi++;
+                    else if (durum === 'cok_iyi') sayac.cok_iyi++;
+                }
+            });
+            
+            // KPI GÜNCELLEME
+            document.getElementById('kpi-total').innerText = markerGroup.getLayers().length;
+            document.getElementById('kpi-risk').innerText = sayac.kotu;
+            document.getElementById('kpi-warn').innerText = sayac.standart;
+            document.getElementById('kpi-good').innerText = sayac.iyi; 
+            document.getElementById('kpi-success').innerText = sayac.cok_iyi;
+        }
+
+        // Arama kutusu içeriğinin açılması için başlangıçta eklenen satırı kaldırıyoruz
+        // toggleSearch(); 
+
+        verileriGetir();
+    </script>
+</body>
+</html>
